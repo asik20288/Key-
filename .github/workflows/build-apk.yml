@@ -1,0 +1,56 @@
+name: Build ASIK GLORY PRO APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build-apk:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Prepare android-app folder
+        run: |
+          if [ ! -d android-app ]; then
+            if [ -f android-app.zip ]; then
+              unzip -q android-app.zip
+            else
+              echo "ERROR: android-app.zip or android-app/ folder not found in repo root."
+              exit 1
+            fi
+          fi
+          if [ ! -f android-app/settings.gradle ] && [ ! -f android-app/settings.gradle.kts ]; then
+            echo "ERROR: Gradle project not found inside android-app/."
+            ls -la android-app || true
+            exit 1
+          fi
+          ls -la android-app
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Install Android SDK 35 Platform & Build Tools
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build Debug APK
+        working-directory: android-app
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASIK-GLORY-PRO-debug-apk
+          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
